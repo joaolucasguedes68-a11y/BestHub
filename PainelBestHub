@@ -1,0 +1,53 @@
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+
+local SPEED, JUMP, FORCE = 50, 100, 120
+
+local punch = Instance.new("RemoteEvent")
+punch.Name = "Punch"
+punch.Parent = RS
+
+local function launch(fromRoot, target)
+    local dir = (target.Position - fromRoot.Position).Unit
+    target.AssemblyLinearVelocity = (dir + Vector3.new(0, 1, 0)).Unit * FORCE
+end
+
+local function setup(char)
+    local hum = char:WaitForChild("Humanoid")
+    local root = char:WaitForChild("HumanoidRootPart")
+    hum.WalkSpeed = SPEED
+    hum.UseJumpPower = true
+    hum.JumpPower = JUMP
+
+    local cd = {}
+    root.Touched:Connect(function(hit)
+        local other = hit.Parent
+        local oRoot = other and other:FindFirstChild("HumanoidRootPart")
+        if oRoot and other ~= char and not cd[other] then
+            cd[other] = true
+            launch(root, oRoot)
+            task.delay(1, function() cd[other] = nil end)
+        end
+    end)
+end
+
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(setup)
+end)
+
+local last = {}
+punch.OnServerEvent:Connect(function(player)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root or (last[player] and tick() - last[player] < 0.5) then return end
+    last[player] = tick()
+    for _, other in ipairs(Players:GetPlayers()) do
+        local oRoot = other ~= player and other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+        if oRoot then
+            local offset = oRoot.Position - root.Position
+            if offset.Magnitude < 7 and offset.Unit:Dot(root.CFrame.LookVector) > 0.3 then
+                launch(root, oRoot)
+            end
+        end
+    end
+end)
